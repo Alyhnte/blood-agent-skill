@@ -1,0 +1,108 @@
+namespace blood_agent_verify
+
+test "syntax, contracts, refined types, enums, loops, closures and wrapping" {
+    let pct = Percent(75)
+    assert pct == 75
+    assert Percent.check(101) is .None
+
+    assert clamp_index(9, 4) == 3
+    assert sum_to(10) == 55
+    assert fnv1a_step(14695981039346656037u64, 'a') != 0
+
+    let pt = Shape.Pt(3, 4)
+    let area = match pt {
+        .Empty => 0u64
+        .Pt(w, h) => w * h
+        .Note { score, .. } => score
+    }
+    assert area == 12
+
+    let xs: Vec<u64> = [1, 2, 3, 4, 5]
+    let evens = [x * 2 for x in xs if x % 2 == 0]
+    assert evens.len() == 2 && evens[0] == 4 && evens[1] == 8
+    assert (evens.any { x => x == 8 })
+}
+
+test "ownership, views, linear resource with defer and Shared Mutex" {
+    let lease = Lease.open(99)
+    let closed_id: u64 = 0
+    defer { let _ = closed_id }
+    assert Lease.close(move lease) == 99
+
+    let text = "alpha:beta:gamma"
+    let mid: view str = text[6..10]
+    assert mid == "beta"
+
+    let recs: Vec<TaskRecord> = [
+        TaskRecord { id: 1, title: "spec" },
+        TaskRecord { id: 2, title: "ship", done: true },
+    ]
+    let found = lookup_record(recs, 2)?
+    assert found.title == "ship" && found.done
+    assert (try lookup_record(recs, 99)) is .Err(.Missing(99))
+
+    let shared = std.sync.Shared.new_mutex<Vec<u64>>([])
+    defer std.sync.Shared.release_mutex(move shared)
+    std.sync.Shared.with_mutex(shared) { mut v => v.push(7) }
+    let count = std.sync.Shared.with_mutex(shared) { v => v.len() }
+    assert count == 1
+}
+
+test "Bytes, Reader, std.json and bind.Pack round-trip" {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(0x01020304u32)
+    b.push_str("ok")
+    let r = std.bytes.Reader.new(b)
+    let assert .Some(magic) = r.u32_le()
+    let assert .Some(tail) = r.take(2)
+    assert magic == 0x01020304u32 && tail == b"ok"
+
+    let rec = TaskRecord { id: 42, title: "blood", done: true }
+    let encoded = std.json.encode(rec)
+    let decoded = std.json.decode<TaskRecord>(encoded)?
+    assert decoded == rec
+
+    let packed: buf<u8> = std.buf.new<u8>()
+    rec.pack(mut packed)
+    let raw = std.buf.view_of(packed)
+    let pr = bind.reader(raw)?
+    let unpacked = bind.Pack.unpack<TaskRecord>(raw, mut pr)?
+    bind.finished(raw, pr)?
+    assert unpacked == rec
+}
+
+test "services, layers, MemFs, Stdio.Capture and cli.Command" {
+    provide { std.sys.MemFs, Counter.Fixed(10) } {
+        std.sys.write_text("size.txt", "40\n")?
+        assert read_page_size("size.txt") == 50
+        assert read_page_size("missing.txt") == 35
+    }
+
+    let args = cli.parse<CliArgs>(["-n", "2", "ada"])?
+    assert args.count == 2 && args.names.len() == 1
+    provide { std.sys.Stdio.Capture } {
+        greet_all(args)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "hi ada\nhi ada\n"
+    }
+}
+
+test "deterministic structured concurrency with race and all" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let faster = race {
+            { std.tasks.sleep(std.time.millis(30))?; "slow" },
+            { std.tasks.sleep(std.time.millis(5))?; "fast" },
+        }
+        assert faster == "fast"
+
+        let pair = all {
+            { sum_to(5) },
+            { sum_to(6) },
+        }
+        assert pair.0 == 15 && pair.1 == 21
+    }
+}
+
+test "property test with std.Tape" (_seed: u64, mut tape: std.Tape) {
+    let n = tape.pick(50)
+    assert sum_to(n) * 2 == n * (n + 1)
+}

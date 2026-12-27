@@ -1,0 +1,6 @@
+Package {
+    name: "blood_agent_verify"
+    version: "0.1.0"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    test_caps: [.Clock, .Env, .Fs, .Stdio]
+}

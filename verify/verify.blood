@@ -1,0 +1,105 @@
+namespace blood_agent_verify
+
+/// Refined percentage type (0..=100)
+pub type Percent = u64 where self <= 100
+
+/// Small Copy enum (Rules P & P')
+@derive(Copy, Eq, Show)
+pub enum Shape {
+    Empty,
+    Pt(u64, u64),
+    Note { tag: u64, score: u64 = 0 },
+}
+
+/// JSON + Binary Pack serializable record
+@derive(std.Json, bind.Pack, Eq, Show)
+pub struct TaskRecord {
+    pub id: u64,
+    pub title: str,
+    pub done: bool = false,
+}
+
+/// CLI argument parser derived via std.cli
+@derive(cli.Command)
+pub struct CliArgs {
+    @cli.Command(short: "n", help: "Repeat count", default: "1")
+    pub count: u64,
+    @cli.Command(positional: true, help: "Input names")
+    pub names: Vec<str>,
+}
+
+/// Typed recoverable domain error
+@derive(Copy, Eq, Show)
+pub enum StoreError {
+    Missing(u64),
+    Invalid,
+}
+
+/// Linear resource handle that must be consumed exactly once
+pub linear struct Lease {
+    pub id: u64,
+}
+
+pub fn Lease.open(id: u64) -> Lease { Lease { id } }
+
+pub fn Lease.close(move lease: Lease) -> u64 {
+    let Lease { id } = move lease
+    id
+}
+
+/// Pure function with requires/ensures contract
+pub fn clamp_index(i: u64, len: u64) -> u64
+    requires len > 0
+    ensures { r => r < len }
+{
+    if i < len { i } else { len - 1 }
+}
+
+/// Stateful tail-loop summing 1..=n
+pub fn sum_to(n: u64) -> u64 {
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i > n { break acc }
+        continue(i + 1, acc + i)
+    }
+}
+
+/// Wrapping arithmetic kernel
+@overflow(wrap)
+pub fn fnv1a_step(hash: u64, byte: u8) -> u64 {
+    (hash ^ byte.to_u64()) * 1099511628211u64
+}
+
+/// Custom effect service with default layer
+pub service Counter default Counter.Zero {
+    fn base() -> u64
+}
+
+pub layer Counter.Zero: Counter {
+    fn base() -> u64 { 0 }
+}
+
+pub layer Counter.Fixed(offset: u64): Counter {
+    fn base() -> u64 { offset }
+}
+
+pub fn read_page_size(path: str) -> u64 needs { std.sys.Fs, Counter } {
+    let text = std.sys.Fs.read_text(path) ?? ""
+    let parsed = std.num.parse_u64(text.trim()) ?? 25
+    parsed + Counter.base()
+}
+
+pub fn lookup_record(records: [TaskRecord], target: u64) -> view TaskRecord fails { StoreError } {
+    for r in records {
+        if r.id == target { break r }
+    } else {
+        fail .Missing(target)
+    }
+}
+
+pub fn greet_all(args: CliArgs) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for name in args.names {
+        for _ in 0..args.count {
+            std.sys.Stdio.write_out("hi $name\n")?
+        }
+    }
+}
