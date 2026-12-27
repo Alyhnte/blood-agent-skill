@@ -1,4 +1,4 @@
-# blood-agent
+# blood-agent-skill
 
 Complete, compiler-verified **Agent Skill** for the [Blood programming language](https://github.com/anomalyco/blood) (`v0.0.25+`), designed so AI coding agents can write, test, lint, profile, debug, and ship 100% functional Blood code across native targets and WebAssembly.
 
@@ -25,7 +25,7 @@ Built using **progressive disclosure** (`SKILL.md` = 100 lines + 10 deep, one-le
 ### Via `skills` CLI (Antigravity, Claude Code, Codex, Cursor, OpenCode, etc.)
 
 ```sh
-npx skills add Alyhnte/blood-agent
+npx skills add Alyhnte/blood-agent-skill
 ```
 
 ### Manual Installation
@@ -33,8 +33,8 @@ npx skills add Alyhnte/blood-agent
 Copy or symlink `skills/blood/` into your agent's skills directory (for example `~/.agents/skills/blood` or `~/.claude/skills/blood`):
 
 ```sh
-git clone https://github.com/Alyhnte/blood-agent.git
-cp -r blood-agent/skills/blood ~/.agents/skills/blood
+git clone https://github.com/Alyhnte/blood-agent-skill.git
+cp -r blood-agent-skill/skills/blood ~/.agents/skills/blood
 ```
 
 ## Live Compiler Verification
